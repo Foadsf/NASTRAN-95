@@ -130,6 +130,11 @@ def main() -> int:
     decks = ns.decks or sorted(p.stem for p in INP.glob("*.inp"))
     known_file = Path(__file__).parent / "known_differences.json"
     known = json.loads(known_file.read_text()) if known_file.exists() else {}
+    if not ns.legacy:
+        # Some differences are only accepted on a particular platform.
+        version = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=60).stdout
+        platform = version.partition("[")[2].partition("]")[0]
+        known = {d: k for d, k in known.items() if platform in k.get("platforms", [platform])}
     tmp = Path(ns.work or tempfile.mkdtemp(prefix="nasdemo-")).resolve()
 
     def chain(group: list[str]) -> list[dict]:

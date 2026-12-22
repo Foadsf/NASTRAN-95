@@ -190,7 +190,7 @@ jobs:
 
       - name: Unpack and run the example
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then unzip -q nastran95-*.zip; else tar xzf nastran95-*.tar.gz; fi
+          if [ "$RUNNER_OS" = Windows ]; then python -m zipfile -e nastran95-*.zip .; else tar xzf nastran95-*.tar.gz; fi
           rm -f nastran95-*.zip nastran95-*.tar.gz
           EXE=$(echo nastran95-*/nastran*)
           echo "EXE=$EXE" >> "$GITHUB_ENV"
