@@ -15,8 +15,7 @@ Get the archive for your system from [Releases](https://github.com/Foadsf/NASTRA
 | System | Archive | Tested in CI on |
 | :--- | :--- | :--- |
 | Windows 10/11, x86-64 | `windows-x86_64.zip` | Windows Server 2022 and later, Windows 11 on ARM (emulated) |
-| macOS, Apple silicon | `macos-arm64.tar.gz` | macOS 15 and later |
-| macOS, Intel | `macos-x86_64.tar.gz` | macOS 15 |
+| macOS, Apple silicon and Intel | `macos-universal.tar.gz` | current macOS (Apple silicon), macOS 15 (Intel) |
 | Linux, x86-64 | `linux-x86_64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10, CentOS 7 |
 | Linux, ARM 64-bit | `linux-arm64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10 |
 | Linux, x86 32-bit (SSE2) | `linux-i686.tar.gz` | Ubuntu 24.04 |
@@ -25,7 +24,7 @@ Get the archive for your system from [Releases](https://github.com/Foadsf/NASTRA
 | Linux, POWER little-endian | `linux-ppc64le.tar.gz` | emulator |
 | Linux, IBM Z | `linux-s390x.tar.gz` | emulator |
 
-The Linux executables are fully static and do not depend on the distribution. The macOS executables are built for macOS 11, but nothing older than macOS 15 is tested. They are not signed by a registered developer: if a browser downloaded the archive, run `xattr -d com.apple.quarantine nastran` once.
+The Linux executables are fully static and do not depend on the distribution. The macOS executable is built for macOS 11, but nothing older than macOS 15 is tested. It is not signed by a registered developer: download it with `curl -LO`, or, if a browser downloaded it, run `xattr -d com.apple.quarantine nastran` once.
 
 ## Use
 

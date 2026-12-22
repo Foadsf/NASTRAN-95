@@ -122,7 +122,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: nastran95-${{ matrix.platform }}
+          name: ${{ runner.os == 'macOS' && 'slice' || 'nastran95' }}-${{ matrix.platform }}
           path: assets/*
           if-no-files-found: error
 
@@ -142,6 +142,33 @@ jobs:
           - { platform: macos-x86_64,   runner: macos-15-intel }
     env: *build-env
     steps: *build-steps
+
+  # One file for both kinds of Mac.
+  macos-universal:
+    name: build macos-universal
+    needs: build-macos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: slice-macos-*
+          merge-multiple: true
+      - name: Merge
+        run: |
+          for f in nastran95-*.tar.gz; do tar xzf "$f"; rm "$f"; done
+          ARM=$(echo nastran95-*-macos-arm64); X86=$(echo nastran95-*-macos-x86_64)
+          NAME=${ARM%-arm64}-universal
+          cp -r "$ARM" "$NAME"
+          LIPO=$(ls /usr/bin/llvm-lipo* | sort -V | tail -1)
+          "$LIPO" -create "$ARM/nastran" "$X86/nastran" -output "$NAME/nastran"
+          "$LIPO" -info "$NAME/nastran"
+          mkdir assets
+          tar -czf "assets/$NAME.tar.gz" "$NAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nastran95-macos-universal
+          path: assets/*
+          if-no-files-found: error
 
   # The packaged executable, on machines that did not build it.
   test:
@@ -224,8 +251,7 @@ jobs:
 
   test-macos:
     name: test ${{ matrix.platform }} on ${{ matrix.on || matrix.runner }}
-    needs: build-macos
-    if: ${{ !cancelled() }}
+    needs: macos-universal
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -235,15 +261,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: macos-arm64,    runner: macos-15 }
-          - { platform: macos-arm64,    runner: macos-latest, on: "latest macOS" }
-          - { platform: macos-x86_64,   runner: macos-15-intel }
+          - { platform: macos-universal, runner: macos-latest, on: "Apple silicon" }
+          - { platform: macos-universal, runner: macos-15-intel, on: "Intel" }
     env: *test-env
     steps: *test-steps
 
   release:
     name: publish release
-    needs: [build, build-macos, test, test-macos]
+    needs: [build, macos-universal, test, test-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
