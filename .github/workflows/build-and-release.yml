@@ -1,23 +1,27 @@
 name: Build and Release
 
+# Every push and pull request builds and tests all platforms. The tests run on
+# the packaged archives, and a failing test fails the run. Only a tag "v*"
+# publishes a release.
 on:
   push:
-    branches: ["master", "add-github-actions-workflow"]
+    branches: [master]
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag to create (leave empty to only build)"
-        required: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   build:
-    name: ${{ matrix.tag }}
+    name: build ${{ matrix.platform }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: ${{ matrix.shell || 'bash' }}
@@ -25,17 +29,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { tag: linux-x86_64,   runner: ubuntu-22.04 }
-          - { tag: linux-arm64,    runner: ubuntu-22.04-arm }
-          - { tag: macos-arm64,    runner: macos-latest }
-          - { tag: macos-x86_64,   runner: macos-15-intel }
-          - { tag: windows-x86_64, runner: windows-latest, shell: 'msys2 {0}' }
+          - { platform: linux-x86_64,   runner: ubuntu-22.04 }
+          - { platform: linux-arm64,    runner: ubuntu-22.04-arm }
+          - { platform: linux-i686,     runner: ubuntu-24.04, cross: i686-linux-gnu,        cpu: i686, flags: "-msse2 -mfpmath=sse" }
+          - { platform: linux-armv7,    runner: ubuntu-24.04, cross: arm-linux-gnueabihf,   cpu: armv7l }
+          - { platform: linux-riscv64,  runner: ubuntu-24.04, cross: riscv64-linux-gnu,     cpu: riscv64 }
+          - { platform: linux-ppc64le,  runner: ubuntu-24.04, cross: powerpc64le-linux-gnu, cpu: ppc64le }
+          - { platform: linux-s390x,    runner: ubuntu-24.04, cross: s390x-linux-gnu,       cpu: s390x }
+          - { platform: macos-arm64,    runner: macos-15 }
+          - { platform: macos-x86_64,   runner: macos-15-intel }
+          - { platform: windows-x86_64, runner: windows-latest, shell: "msys2 {0}" }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y gfortran
+        run: |
+          sudo apt-get update
+          if [ -n "${{ matrix.cross }}" ]; then
+            sudo apt-get install -y gcc-${{ matrix.cross }} gfortran-${{ matrix.cross }}
+          else
+            sudo apt-get install -y gfortran
+          fi
 
       - name: Toolchain (macOS)
         if: runner.os == 'macOS'
@@ -48,66 +65,166 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           update: true
-          install: mingw-w64-x86_64-gcc-fortran zip
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc-fortran mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja zip
+
+      - name: Configure
+        run: |
+          set -- -DNASTRAN_PLATFORM=${{ matrix.platform }}
+          if [ -n "${{ matrix.cross }}" ]; then
+            set -- "$@" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=${{ matrix.cpu }} \
+              -DCMAKE_C_COMPILER=${{ matrix.cross }}-gcc -DCMAKE_ASM_COMPILER=${{ matrix.cross }}-gcc \
+              -DCMAKE_Fortran_COMPILER=${{ matrix.cross }}-gfortran
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then set -- "$@" -G Ninja; fi
+          cmake -S . -B build -DCMAKE_C_FLAGS="${{ matrix.flags }}" -DCMAKE_Fortran_FLAGS="${{ matrix.flags }}" "$@"
 
       - name: Build
-        run: bash scripts/build-release.sh
+        run: cmake --build build -j 4
 
-      - name: Verify no shared runtime dependencies
+      - name: No shared libraries apart from the operating system
         run: |
           case "$RUNNER_OS" in
             Linux)
-              file dist/bin/nastran
-              file dist/bin/nastran | grep -iq "statically linked" || ( ldd dist/bin/nastran 2>&1 || true ) | grep -q "not a dynamic executable"
-              ;;
+              file build/nastran
+              file build/nastran | grep -q "statically linked" ;;
             macOS)
-              otool -L dist/bin/nastran
-              ! otool -L dist/bin/nastran | grep -Ei 'gfortran|libgcc|quadmath|/opt/homebrew|/usr/local'
-              ;;
+              otool -L build/nastran
+              if otool -L build/nastran | tail -n +2 | grep -v '/usr/lib/libSystem.B.dylib'; then exit 1; fi
+              vtool -show-build build/nastran | grep -E 'minos|sdk' ;;
             Windows)
-              echo "static (-static) mingw build"
-              ;;
+              objdump -p build/nastran.exe | grep 'DLL Name'
+              if objdump -p build/nastran.exe | grep 'DLL Name' | grep -viE 'KERNEL32|api-ms-win-crt'; then exit 1; fi ;;
           esac
 
       - name: Package
-        id: pkg
         run: |
-          VER="${GITHUB_REF_NAME}"; [ "${GITHUB_REF_TYPE}" = tag ] || VER="${{ github.event.inputs.tag || 'v1.0.0' }}"
-          ASSET=$(bash scripts/package.sh "${{ matrix.tag }}" "$VER" | tail -1)
-          echo "asset=$ASSET" >> "$GITHUB_OUTPUT"
-
-      - name: Smoke test (extracted bundle, neutral directory)
-        # Informational: the 1995 code still crashes at runtime on 64-bit hosts (see README).
-        continue-on-error: true
-        run: |
-          bash scripts/smoke-test.sh "$(ls -d dist/nastran95-*/ | head -1)"
+          VERSION=$(sed -n 's/^project(NASTRAN95 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "tag $GITHUB_REF_NAME does not match version $VERSION in CMakeLists.txt"; exit 1
+          fi
+          NAME=nastran95-v$VERSION-${{ matrix.platform }}
+          mkdir -p "stage/$NAME" assets
+          EXE=build/nastran
+          if [ "$RUNNER_OS" = Windows ]; then EXE=build/nastran.exe; fi
+          cp "$EXE" README.md cli/LICENSE-arm-optimized-routines.txt "stage/$NAME/"
+          cp -r examples "stage/$NAME/"
+          cp "NASA Open Source Agreement-NASTRAN 95.doc" "stage/$NAME/LICENSE-NOSA-1.3.doc"
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd stage && zip -qr "../assets/$NAME.zip" "$NAME")
+          else
+            tar -C stage -czf "assets/$NAME.tar.gz" "$NAME"
+          fi
+          ls -l assets
 
       - uses: actions/upload-artifact@v4
         with:
-          name: nastran95-${{ matrix.tag }}
-          path: ${{ steps.pkg.outputs.asset }}
+          name: nastran95-${{ matrix.platform }}
+          path: assets/*
           if-no-files-found: error
 
-  release:
-    name: Publish release
+  # The packaged executable, on machines that did not build it.
+  test:
+    name: test ${{ matrix.platform }} on ${{ matrix.on || matrix.runner }}
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v') || github.event.inputs.tag != '' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/add-github-actions-workflow'
-    runs-on: ubuntu-latest
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x86_64,   runner: ubuntu-24.04, containers: "alpine:3 debian:10 centos:7" }
+          - { platform: linux-arm64,    runner: ubuntu-24.04-arm, containers: "alpine:3 debian:10" }
+          - { platform: linux-i686,     runner: ubuntu-24.04, on: "x86_64 kernel" }
+          - { platform: linux-armv7,    runner: ubuntu-24.04, on: qemu, slow: 8 }
+          - { platform: linux-riscv64,  runner: ubuntu-24.04, on: qemu, slow: 8 }
+          - { platform: linux-ppc64le,  runner: ubuntu-24.04, on: qemu, slow: 8 }
+          - { platform: linux-s390x,    runner: ubuntu-24.04, on: qemu, slow: 8 }
+          - { platform: macos-arm64,    runner: macos-15 }
+          - { platform: macos-arm64,    runner: macos-latest, on: "latest macOS" }
+          - { platform: macos-x86_64,   runner: macos-15-intel }
+          - { platform: windows-x86_64, runner: windows-2022 }
+          - { platform: windows-x86_64, runner: windows-latest, on: "latest Windows" }
+          - { platform: windows-x86_64, runner: windows-11-arm, on: "Windows 11 ARM (emulated)", slow: 3 }
+    env:
+      NASTRAN_TEST_SLOW: ${{ matrix.slow || 1 }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: nastran95-${{ matrix.platform }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Emulator
+        if: matrix.on == 'qemu'
+        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+
+      - name: Unpack and run the example
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then unzip -q nastran95-*.zip; else tar xzf nastran95-*.tar.gz; fi
+          rm -f nastran95-*.zip nastran95-*.tar.gz
+          EXE=$(ls nastran95-*/nastran nastran95-*/nastran.exe 2>/dev/null | head -1)
+          echo "EXE=$EXE" >> "$GITHUB_ENV"
+          "$EXE" --version
+          "$EXE" < nastran95-*/examples/rod.inp | grep -E '^ +2 +G +1\.000000E-02'
+
+      - name: Command line
+        run: python src/tests/test_cli.py "$EXE"
+
+      - name: Physics
+        run: python src/tests/test_physics.py "$EXE"
+
+      - name: Demonstration problems
+        run: python src/tests/run_demos.py "$EXE" -j 4 --timeout $((300 * NASTRAN_TEST_SLOW)) --work work
+
+      - name: Other Linux distributions
+        if: matrix.containers
+        run: |
+          for image in ${{ matrix.containers }}; do
+            echo "== $image"
+            docker run --rm -i -v "$PWD/$EXE:/nastran:ro" "$image" /nastran < nastran95-*/examples/rod.inp \
+              | grep -E '^ +2 +G +1\.000000E-02'
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failed-${{ matrix.platform }}-${{ matrix.runner }}
+          path: work/*/run.*
+          if-no-files-found: ignore
+
+  release:
+    name: publish release
+    needs: [build, test]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: assets
+          pattern: nastran95-*
           merge-multiple: true
       - name: Checksums
         run: cd assets && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
-      - name: Create GitHub release
+      - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="${GITHUB_REF_NAME}"; [ "${GITHUB_REF_TYPE}" = tag ] || TAG="${{ github.event.inputs.tag || 'v1.0.0' }}"
-          gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "NASTRAN-95 $TAG" \
-            --notes "Portable statically linked monolithic executables (Linux x86_64/arm64, macOS arm64/x86_64, Windows x86_64). Each archive contains standalone executables with NASA NASTRAN rigid formats (rf/) bundled. Unpack and run without installing runtime libraries." \
-          || gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release create "$GITHUB_REF_NAME" assets/* --verify-tag \
+            --title "NASTRAN-95 $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md"
