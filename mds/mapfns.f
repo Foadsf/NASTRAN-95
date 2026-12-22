@@ -27,8 +27,10 @@ C     ================
 C        
       ENTRY LOCFX (I)        
 C     ===============        
+C     THE RESULT IS ONLY EVER SUBTRACTED FROM ANOTHER LOCFX.  A 64-BIT
+C     ADDRESS DOES NOT FIT THE INTEGER RESULT, SO COUNT FROM LQRO.
       K = LQRO/1000        
-      LOCFX = LOC(I)/K        
+      LOCFX = (LOC(I) - LOC(LQRO))/K        
       RETURN        
 C        
       ENTRY LSHIFT (I,J)        

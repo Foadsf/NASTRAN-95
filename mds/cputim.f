@@ -81,7 +81,8 @@ C
 	    REAL RESULT
       CALL ETIME(ARRAY,RESULT)
 
-      T=ARRAY(2)
+C     USER PLUS SYSTEM TIME (THIS USED TO BE THE SYSTEM TIME ALONE)
+      T=ARRAY(1)+ARRAY(2)
       IF (IFLAG .NE. 0) GO TO 30        
       ICPUSC = T + .49        
       GO TO 40        
