@@ -57,7 +57,7 @@ nastran --checkpoint a.nptp --dict a.dic a.inp         # NASTRAN FILES=NPTP, CHK
 nastran --restart a.nptp b.inp                         # NASTRAN FILES=OPTP and READFILE a.dic in the deck
 nastran --sof model.sof phase1.inp                     # substructuring
 nastran --unit 15=matrix.dat deck.inp                  # Fortran units 11 to 23
-nastran --memory 60M big.inp                           # open core in 4-byte words
+nastran --memory 60M big.inp                           # open core in 4-byte words (default 16M); faster above 20,000 DOF
 ```
 
 Decks may have any line ending, tabs, and lower-case letters. The solver works in a private temporary directory that is removed afterwards, also when the job is interrupted, so any number of jobs can run at the same time. The environment variables of the original scripts (`RFDIR`, `NPTPNM`, `PLTNM`, `FTN11`, `SOF1`, `DBMEM`, `OCMEM`, ...) still work.
@@ -92,7 +92,7 @@ The complete manuals are in this repository: [Programmer's Manual](NASTRAN%20Pro
 
 `tests/test_physics.py` compares results with closed-form solutions (rod, beam, column buckling, spring-mass chain, plate modes) and 60 random spring networks with an independent solver. `tests/test_cli.py` tests the command line. CI runs all three on the packaged archive for every platform above.
 
-This is still a program from 1995. Its elements and algorithms have the limits described in the manuals, stress recovery is in single precision, and `NASTRAN` cards that refer to a particular computer have no effect. The `TIME` card is read, but does not stop a job. Check important results independently.
+This is still a program from 1995. Its elements and algorithms have the limits described in the manuals, stress recovery is in single precision, and `NASTRAN` cards that refer to a particular computer have no effect. Two of its limits often surprise: the `TIME` card is the CPU time after which a job stops, in minutes, and printing ends the job after 20,000 lines unless the case control deck has a `MAXLINES` card. Check important results independently.
 
 ### Corrected defects
 
