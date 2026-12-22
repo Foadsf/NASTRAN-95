@@ -1,0 +1,20 @@
+ID ROD,EXAMPLE
+APP DISP
+SOL 1,0
+TIME 1
+CEND
+TITLE = Steel rod in tension: u = P L / (E A) = 0.01
+SPC = 1
+LOAD = 1
+DISPLACEMENT = ALL
+STRESS = ALL
+BEGIN BULK
+$ Free-field input; the classic format with 8-column fields works too.
+GRID,1,,0.,0.,0.
+GRID,2,,100.,0.,0.,,23456
+CROD,1,1,1,2
+PROD,1,1,1.0
+MAT1,1,1.0E7,,0.3
+FORCE,1,2,0,1000.,1.,0.,0.
+SPC1,1,123456,1
+ENDDATA

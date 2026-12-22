@@ -18,13 +18,14 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 EXE = ""
+SLOW = float(os.environ.get("NASTRAN_TEST_SLOW", "1"))  # factor for emulated processors
 NUM = r"[-+]?\d+\.\d*(?:E[-+]?\d+)?"
 
 
 def solve(sol: str, case: str, bulk: list[str], execu: str = "") -> str:
     deck = (f"ID TEST,PHYSICS\nAPP DISP\nSOL {sol}\nTIME 10\n{execu}CEND\nTITLE = TEST\n"
             f"ECHO = NONE\n{case}\nBEGIN BULK\n" + "\n".join(bulk) + "\nENDDATA\n")
-    p = subprocess.run([EXE, "-q"], input=deck.encode(), capture_output=True, timeout=300)
+    p = subprocess.run([EXE, "-q"], input=deck.encode(), capture_output=True, timeout=300 * SLOW)
     out = p.stdout.decode("latin-1")
     if p.returncode:
         raise AssertionError(f"exit status {p.returncode}: {p.stderr.decode()}\n{out[-3000:]}")

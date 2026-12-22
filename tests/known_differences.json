@@ -8,6 +8,5 @@
   "d10022a": {"lines": 0, "values": 200, "reason": "Same flutter problem as d10021a, restarted."},
   "d14011a": {"lines": 0, "values": 600, "reason": "The 1995 output is wrong: it swaps segments of a cyclically symmetric model. This program is symmetric and gives 1.365 and 1.430, as in the table of results in inp/d14011a.txt."},
   "t01231a": {"lines": 0, "values": 8, "reason": "Integers printed through a real format. SUN flushed them to zero as denormal numbers."},
-  "t01241a": {"lines": 0, "values": 3, "reason": "A parameter is stored as two integers and printed as one double, so the text depends on byte order."},
-  "t08031a": {"lines": 0, "values": 4, "reason": "Single-precision round-off, 0.28 percent in two values."}
+  "t01241a": {"lines": 0, "values": 3, "reason": "A parameter is stored as two integers and printed as one double, so the text depends on byte order."}
 }

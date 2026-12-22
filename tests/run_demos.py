@@ -125,7 +125,7 @@ def main() -> int:
     ap.add_argument("--legacy", action="store_true", help="drive a pre-2.0 binary through env vars")
     ap.add_argument("--json", help="write the raw results here")
     ap.add_argument("-v", action="store_true", help="list passing decks too")
-    ns = ap.parse_args()
+    ns = ap.parse_intermixed_args()
     exe = Path(ns.exe).resolve()
     decks = ns.decks or sorted(p.stem for p in INP.glob("*.inp"))
     known_file = Path(__file__).parent / "known_differences.json"

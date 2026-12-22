@@ -18,6 +18,7 @@ from pathlib import Path
 
 EXE = ""
 WINDOWS = os.name == "nt"
+SLOW = float(os.environ.get("NASTRAN_TEST_SLOW", "1"))  # factor for emulated processors
 
 ROD = """ID ROD,TEST
 APP DISP
@@ -78,7 +79,7 @@ class Case(unittest.TestCase):
                cwd: Path | None = None) -> subprocess.CompletedProcess[bytes]:
         data = deck.encode() if isinstance(deck, str) else deck
         p = subprocess.run([EXE, *map(str, args)], input=data, capture_output=True, env=self.env(),
-                           cwd=cwd or self.dir, timeout=timeout)
+                           cwd=cwd or self.dir, timeout=timeout * SLOW)
         self.assertEqual(list(self.scratch.iterdir()), [], "scratch files left behind")
         return p
 
@@ -287,7 +288,7 @@ class Processes(Case):
             p.stdout.read(100)
             p.stdout.close()
             p.stderr.read()
-            p.wait(60)
+            p.wait(60 * SLOW)
         self.assertNotEqual(p.returncode, 0)
         self.assertEqual(list(self.scratch.iterdir()), [])
 
@@ -295,12 +296,12 @@ class Processes(Case):
     def test_interrupt(self) -> None:
         for sig in (signal.SIGINT, signal.SIGTERM):
             with self.subTest(sig):
-                deck = self.write("big.inp", big_deck())
+                deck = self.write("big.inp", big_deck(90))
                 p = subprocess.Popen([EXE, str(deck), "-o", "big.out"], env=self.env(), cwd=self.dir)
-                time.sleep(1.0)
+                time.sleep(1.0 * SLOW)
                 self.assertIsNone(p.poll(), "finished before it could be interrupted")
                 p.send_signal(sig)
-                self.assertEqual(p.wait(20), 128 + sig)
+                self.assertEqual(p.wait(20 * SLOW), 128 + sig)
                 self.assertEqual(list(self.scratch.iterdir()), [])
 
     def test_concurrent_runs(self) -> None:
@@ -312,7 +313,7 @@ class Processes(Case):
             p.stdin.close()
             p.stdin = None
         for i, p in enumerate(runs):
-            out, _ = p.communicate(timeout=60)
+            out, _ = p.communicate(timeout=60 * SLOW)
             self.assertEqual(p.returncode, 0)
             self.assertIn(f"{i + 1}.000000E-03", out.decode("latin-1"))
         self.assertEqual(list(self.scratch.iterdir()), [])
