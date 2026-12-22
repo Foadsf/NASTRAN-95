@@ -310,7 +310,7 @@ static void parse(int argc, char **argv, struct options *o)
             fputs(USAGE, stdout);
             exit(fflush(stdout) ? EXIT_INTERNAL : EXIT_OK);
         }
-        if (!strcmp(a, "-V") || !strcmp(a, "--version")) {
+        if (!strcmp(a, "-V") || !strcmp(a, "-v") || !strcmp(a, "--version")) {
             puts("nastran (NASTRAN-95) " NASTRAN_VERSION " [" NASTRAN_PLATFORM "]");
             exit(fflush(stdout) ? EXIT_INTERNAL : EXIT_OK);
         }

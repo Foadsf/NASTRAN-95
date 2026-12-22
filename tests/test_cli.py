@@ -161,15 +161,16 @@ class Usage(Case):
         p = self.run_it("--help")
         self.assertEqual(p.returncode, 0)
         self.assertIn(b"usage: nastran", p.stdout)
-        p = self.run_it("--version")
-        self.assertEqual(p.returncode, 0)
-        self.assertRegex(p.stdout.decode(), r"^nastran \(NASTRAN-95\) \d+\.\d+\.\d+ \[.+\]\s*$")
+        for option in ("--version", "-V", "-v"):
+            p = self.run_it(option)
+            self.assertEqual(p.returncode, 0)
+            self.assertRegex(p.stdout.decode(), r"^nastran \(NASTRAN-95\) \d+\.\d+\.\d+ \[.+\]\s*$")
 
     def test_usage_errors(self) -> None:
         deck = self.write("rod.inp", ROD)
         folder = self.dir / "folder"
         folder.mkdir()
-        for args in (["--bogus"], ["-v"], ["--memory", "12"], ["--memory", "x"], ["--unit", "5=x"], ["--unit", "11"],
+        for args in (["--bogus"], ["-x"], ["--memory", "12"], ["--memory", "x"], ["--unit", "5=x"], ["--unit", "11"],
                      [deck, deck], ["-o"], ["no such file.inp"], [folder], ["--restart", "none.nptp", deck],
                      ["-o", deck, deck], ["--punch", "-", deck], ["--rfdir", folder, deck],
                      ["-o", folder / "no" / "out", deck]):
@@ -290,6 +291,17 @@ class Processes(Case):
             p.stderr.read()
             p.wait(60 * SLOW)
         self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(list(self.scratch.iterdir()), [])
+
+    @unittest.skipUnless(WINDOWS, "Windows console events")
+    def test_console_break(self) -> None:
+        deck = self.write("big.inp", big_deck(90))
+        p = subprocess.Popen([EXE, str(deck), "-o", "big.out"], env=self.env(), cwd=self.dir,
+                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP"))
+        time.sleep(1.5 * SLOW)
+        self.assertIsNone(p.poll(), "finished before it could be interrupted")
+        p.send_signal(getattr(signal, "CTRL_BREAK_EVENT"))
+        self.assertEqual(p.wait(20 * SLOW), 128 + signal.SIGINT)
         self.assertEqual(list(self.scratch.iterdir()), [])
 
     @unittest.skipIf(WINDOWS, "POSIX signals")
