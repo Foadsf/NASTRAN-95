@@ -48,7 +48,8 @@ C
       JJ     = KEEP
       RS     = PTSHFT
       KEEP   = STURM
-      PTSHFT = JJ
+      PTSHFT = SHFTPT
+      STURM  = JJ
       SHFTPT = RS
 700   MODULE( 3 ) = END
       CALL CONMSG ( MODULE, 5, 0 )
