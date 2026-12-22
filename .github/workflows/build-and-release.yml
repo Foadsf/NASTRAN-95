@@ -37,13 +37,11 @@ jobs:
           - { platform: linux-riscv64,  runner: ubuntu-24.04, cross: riscv64-linux-gnu,     cpu: riscv64 }
           - { platform: linux-ppc64le,  runner: ubuntu-24.04, cross: powerpc64le-linux-gnu, cpu: ppc64le }
           - { platform: linux-s390x,    runner: ubuntu-24.04, cross: s390x-linux-gnu,       cpu: s390x }
-          - { platform: macos-arm64,    runner: macos-15 }
-          - { platform: macos-x86_64,   runner: macos-15-intel }
           - { platform: windows-x86_64, runner: windows-latest, shell: "msys2 {0}" }
-    env:
+    env: &build-env
       MACOSX_DEPLOYMENT_TARGET: "11.0"
       APT: sudo apt-get -y -o Acquire::Retries=5 -o Acquire::http::Timeout=20
-    steps:
+    steps: &build-steps
       - uses: actions/checkout@v4
 
       - name: Toolchain (Linux)
@@ -128,6 +126,23 @@ jobs:
           path: assets/*
           if-no-files-found: error
 
+  # Apart from the others, which need not wait when macOS machines are scarce.
+  build-macos:
+    name: build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64,    runner: macos-15 }
+          - { platform: macos-x86_64,   runner: macos-15-intel }
+    env: *build-env
+    steps: *build-steps
+
   # The packaged executable, on machines that did not build it.
   test:
     name: test ${{ matrix.platform }} on ${{ matrix.on || matrix.runner }}
@@ -149,15 +164,12 @@ jobs:
           - { platform: linux-riscv64,  runner: ubuntu-24.04, on: qemu, slow: 8 }
           - { platform: linux-ppc64le,  runner: ubuntu-24.04, on: qemu, slow: 8 }
           - { platform: linux-s390x,    runner: ubuntu-24.04, on: qemu, slow: 8 }
-          - { platform: macos-arm64,    runner: macos-15 }
-          - { platform: macos-arm64,    runner: macos-latest, on: "latest macOS" }
-          - { platform: macos-x86_64,   runner: macos-15-intel }
           - { platform: windows-x86_64, runner: windows-2022 }
           - { platform: windows-x86_64, runner: windows-latest, on: "latest Windows" }
           - { platform: windows-x86_64, runner: windows-11-arm, on: "Windows 11 ARM (emulated)", slow: 3 }
-    env:
+    env: &test-env
       NASTRAN_TEST_SLOW: ${{ matrix.slow || 1 }}
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@v4
         with:
           path: src
@@ -180,7 +192,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = Windows ]; then unzip -q nastran95-*.zip; else tar xzf nastran95-*.tar.gz; fi
           rm -f nastran95-*.zip nastran95-*.tar.gz
-          EXE=$(ls nastran95-*/nastran nastran95-*/nastran.exe 2>/dev/null | head -1)
+          EXE=$(echo nastran95-*/nastran*)
           echo "EXE=$EXE" >> "$GITHUB_ENV"
           "$EXE" --version
           "$EXE" < nastran95-*/examples/rod.inp | grep -E '^ +2 +G +1\.000000E-02'
@@ -210,9 +222,27 @@ jobs:
           path: work/*/run.*
           if-no-files-found: ignore
 
+  test-macos:
+    name: test ${{ matrix.platform }} on ${{ matrix.on || matrix.runner }}
+    needs: build-macos
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: macos-arm64,    runner: macos-15 }
+          - { platform: macos-arm64,    runner: macos-latest, on: "latest macOS" }
+          - { platform: macos-x86_64,   runner: macos-15-intel }
+    env: *test-env
+    steps: *test-steps
+
   release:
     name: publish release
-    needs: [build, test]
+    needs: [build, build-macos, test, test-macos]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
