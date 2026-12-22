@@ -88,6 +88,11 @@ add_executable(nastran bin/nastrn.f cli/cli.c cli/doc.c cli/plot.c cli/mathf.c
   ${PROJECT_BINARY_DIR}/embed.S ${PROJECT_BINARY_DIR}/embed_table.c $<TARGET_OBJECTS:nasbd>)
 target_include_directories(nastran PRIVATE bin cli)
 target_link_libraries(nastran PRIVATE nas)
+if(NOT APPLE)
+  # In a static link for 32-bit x86, libgfortran needs functions of libm that
+  # nothing before it uses.
+  target_link_libraries(nastran PRIVATE gfortran m)
+endif()
 set_source_files_properties(cli/mathf.c PROPERTIES COMPILE_OPTIONS "-O1;-fno-builtin;-ffp-contract=off")
 set_target_properties(nastran PROPERTIES LINKER_LANGUAGE Fortran C_STANDARD 11)
 string(TOLOWER "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}" PLATFORM)
