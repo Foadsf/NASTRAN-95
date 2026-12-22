@@ -1,163 +1,130 @@
-# NASTRAN-95 - Cross-Platform Modernized Fork
+# NASTRAN-95
 
-A modernized, portable, and cleanly compilable distribution of the historic **NASTRAN 95** (NASA Structural Analysis System) finite element analysis suite, featuring automated multi-platform CI/CD builds, pre-compiled monolithic binaries, and bug fixes for modern 64-bit compilers.
+NASA's general-purpose finite element program for structural analysis, in its last public release (COSMIC NASTRAN, 1995), as one self-contained executable for current systems. No installer, no runtime libraries, no data files, no environment variables:
 
----
-
-## Pre-Built Portable Binaries
-
-Standalone, monolithic binary releases with statically linked runtimes and bundled runtime databases (`rf/` and `um/`) are automatically built and published on the [GitHub Releases](https://github.com/Foadsf/NASTRAN-95/releases) page for all major platforms:
-
-| Platform | Architecture | Package | Executables Included |
-| :--- | :--- | :--- | :--- |
-| **Microsoft Windows** | `x86_64` (AMD64) | `nastran95-v*-windows-x86_64.zip` | `nastran.exe`, `nastplot.exe`, `nasthelp.exe`, `chkfil.exe`, `ff.exe` |
-| **GNU/Linux** | `x86_64` (AMD64) | `nastran95-v*-linux-x86_64.tar.gz` | `nastran`, `nastplot`, `nasthelp`, `chkfil`, `ff` |
-| **GNU/Linux** | `aarch64` (ARM64) | `nastran95-v*-linux-arm64.tar.gz` | `nastran`, `nastplot`, `nasthelp`, `chkfil`, `ff` |
-| **Apple macOS** | `arm64` (Apple Silicon) | `nastran95-v*-macos-arm64.tar.gz` | `nastran`, `nastplot`, `nasthelp`, `chkfil`, `ff` |
-| **Apple macOS** | `x86_64` (Intel) | `nastran95-v*-macos-x86_64.tar.gz` | `nastran`, `nastplot`, `nasthelp`, `chkfil`, `ff` |
-
-Every release bundle is entirely self-contained:
-* **`nastran`**: Primary finite element solver engine.
-* **`nastplot`**: Plot file interpreter generating PostScript (`.ps`) and Tektronix output.
-* **`nasthelp`**: Interactive command-line documentation search tool.
-* **`chkfil` / `ff`**: File formatting and checking utilities.
-* **`rf/`**: Rigid Format DMAP solution sequence database (Statics, Normal Modes, Transient, Heat Transfer, Buckling, Aeroelasticity).
-* **`um/`**: NASTRAN User Manual text library for `nasthelp`.
-
----
-
-## Key Modernizations & Fixes in this Fork
-
-Modern compilers (such as GCC `gfortran` 10+) default to conventions that break legacy 1970s–1990s Fortran code. This fork addresses several critical historical assumptions:
-
-1. **Static Memory Allocation (`-fno-automatic`)**:
-   Legacy NASTRAN card parsers (`xrcard.f`, `rcard.f`, `rcard2.f`, `ifp1.f`) assume local variables retain their values between invocations without explicit `SAVE` statements. Compiling with `-fno-automatic` eliminates `USER FATAL MESSAGE 300 (INTEGER DATA OUT OF MACHINE RANGE)` and `USER FATAL MESSAGE 507`.
-2. **Block Data Linking (`bd/semdbd.f`)**:
-   Explicitly includes and links block data routines initializing common blocks (`/MSGX/`, `/XMDMSK/`, `/SYSTEM/`), preventing zero-pointer buffer referencing and `SIGSEGV` segmentation faults.
-3. **GINO Disk Benchmark Calibration (`rf/NASINFO`)**:
-   Pre-configures `TIM = 16` in `rf/NASINFO` to bypass the 20-second dynamic disk I/O calibration benchmark loop (`tmtsio.f`).
-4. **LF Database Normalization**:
-   Sanitizes all Rigid Format (`rf/*`) and User Manual (`um/*`) files to Unix `LF` line endings, preventing `CRLF` carriage returns (`\r`, ASCII 13) from polluting formatted Fortran card reads (`(20A4)`).
-5. **Monolithic Static Build System (`scripts/build-release.sh`)**:
-   A streamlined, dependency-free shell build system supporting multi-threaded compilation (`xargs -P`), automatic platform detection, and static runtime linking across Linux, macOS, and Windows MSYS2.
-
----
-
-## Quickstart: Minimal Working Example (MWE)
-
-### 1. Create Input Deck (`mwe.inp`)
-
-The following minimal deck models a 1D elastic rod under axial tension ($L = 100\text{ in}$, $E = 10^7\text{ psi}$, $A = 1.0\text{ in}^2$, $P = 1000\text{ lbf}$), governed by the 1D elastostatic PDE $\frac{d}{dx}\left(EA \frac{du}{dx}\right) = 0$:
-
-```nastran
-NASTRAN TITLEOPT=-1
-ID    MWE,BAR1D
-APP   DISP
-SOL   1
-TIME  5
-CEND
-TITLE = 1D ELASTIC ROD PDE - AXIAL EXTENSION
-SPC = 1
-LOAD = 1
-DISPLACEMENT = ALL
-FORCE = ALL
-STRESS = ALL
-BEGIN BULK
-GRID    1               0.0     0.0     0.0     123456
-GRID    2               100.0   0.0     0.0     23456
-CROD    1       1       1       2
-PROD    1       1       1.0
-MAT1    1       1.0+7           0.3
-FORCE   1       2       0       1000.0  1.0     0.0     0.0
-SPC     1       1       123456  0.0
-ENDDATA
+```sh
+nastran < deck.inp > deck.out
 ```
 
-### 2. Run the Analysis
+It covers static analysis, normal and complex modes, buckling, transient, frequency and random response, heat transfer, aeroelastic flutter, cyclic symmetry and substructuring.
 
-**On Windows:**
-```cmd
-nastran.exe < mwe.inp > mwe.out
-```
+## Download
 
-**On Linux / macOS:**
-```bash
-./nastran < mwe.inp > mwe.out
-```
+Get the archive for your system from [Releases](https://github.com/Foadsf/NASTRAN-95/releases), unpack it and run `nastran`.
 
-### 3. Verify Output
+| System | Archive | Tested in CI on |
+| :--- | :--- | :--- |
+| Windows 10/11, x86-64 | `windows-x86_64.zip` | Windows Server 2022 and later, Windows 11 on ARM (emulated) |
+| macOS 11 or later, Apple silicon | `macos-arm64.tar.gz` | macOS 15 and later |
+| macOS 11 or later, Intel | `macos-x86_64.tar.gz` | macOS 15 |
+| Linux, x86-64 | `linux-x86_64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10, CentOS 7 |
+| Linux, ARM 64-bit | `linux-arm64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10 |
+| Linux, x86 32-bit (SSE2) | `linux-i686.tar.gz` | Ubuntu 24.04 |
+| Linux, ARMv7 hard float | `linux-armv7.tar.gz` | emulator |
+| Linux, RISC-V 64-bit | `linux-riscv64.tar.gz` | emulator |
+| Linux, POWER little-endian | `linux-ppc64le.tar.gz` | emulator |
+| Linux, IBM Z | `linux-s390x.tar.gz` | emulator |
 
-The output file `mwe.out` confirms exact agreement with the closed-form analytical solution ($\delta = \frac{PL}{EA} = 0.01000\text{ in}$, $\sigma = \frac{P}{A} = 1000.0\text{ psi}$):
+The Linux executables are fully static and do not depend on the distribution. The macOS executables are not signed by a registered developer: if a browser downloaded the archive, run `xattr -d com.apple.quarantine nastran` once.
+
+## Use
+
+`examples/rod.inp` is a steel rod in tension, for which u = PL/(EA) = 0.01:
 
 ```text
-                                             D I S P L A C E M E N T   V E C T O R
+$ nastran < examples/rod.inp
+...
       POINT ID.   TYPE          T1             T2             T3             R1             R2             R3
              1      G      0.0            0.0            0.0            0.0            0.0            0.0
              2      G      1.000000E-02   0.0            0.0            0.0            0.0            0.0
-
-                                      S T R E S S E S   I N   R O D   E L E M E N T S
-      ELEMENT ID.       AXIAL FORCE          AXIAL STRESS        SAFETY MARGIN TENSION     SAFETY MARGIN COMPRESSION
-                1       1.000000E+03         1.000000E+03        0.0                       0.0
 ```
 
----
+The printed results go to stdout. Fatal messages also go to stderr, and the exit status tells a script what happened:
 
-## Plotting with `nastplot`
+| Status | Meaning |
+| :--- | :--- |
+| 0 | the job ran to its end |
+| 1 | NASTRAN reported a fatal error in the model or the solution |
+| 2 | wrong option, or an input file that cannot be read |
+| 3 | internal failure |
 
-NASTRAN 95 includes the standalone plotting translator `nastplot`:
+Other files are named by options (`nastran --help` lists all of them):
 
-1. In your input deck, add `NASTRAN FILES=PLT2` on card 1 and configure a plot subcase in Case Control:
-   ```nastran
-   OUTPUT(PLOT)
-   PLOTTER NASTPLT
-   SET 1 = ALL
-   FIND SCALE ORIGIN 1, SET 1
-   PLOT DEFORMATION 0.0, SET 1
-   ```
-2. Run `nastplot` (or `nastplot.exe`):
-   ```cmd
-   nastplot
-   ```
-   - Enter `P` for PostScript output.
-   - Enter the plot filename (e.g., `model.PLT2`).
-   - The PostScript vector file (`.ps`) is generated in the current working directory.
-
----
-
-## Building from Source
-
-### Prerequisites
-* **GNU Fortran (`gfortran`)** and **C compiler (`gcc`)**
-* Shell environment: Bash (Linux / macOS / MSYS2 UCRT64 on Windows)
-
-### Compilation
-
-Clone the repository and run the unified build script:
-
-```bash
-git clone https://github.com/Foadsf/NASTRAN-95.git
-cd NASTRAN-95
-./scripts/build-release.sh
+```sh
+nastran deck.inp -o deck.out                           # files instead of pipes
+nastran --punch deck.pun deck.inp -o deck.out          # punched cards
+nastran --checkpoint a.nptp --dict a.dic a.inp         # NASTRAN FILES=NPTP, CHKPNT YES in the deck
+nastran --restart a.nptp b.inp                         # NASTRAN FILES=OPTP and READFILE a.dic in the deck
+nastran --sof model.sof phase1.inp                     # substructuring
+nastran --unit 15=matrix.dat deck.inp                  # Fortran units 11 to 23
+nastran --memory 60M big.inp                           # open core in 4-byte words
 ```
 
-Compiled monolithic binaries and databases will be placed in `dist/bin/`:
-```text
-dist/bin/
-├── chkfil
-├── ff
-├── nasthelp
-├── nastplot
-├── nastran
-└── rf/
+Decks may have any line ending, tabs, and lower-case letters. The solver works in a private temporary directory that is removed afterwards, also when the job is interrupted, so any number of jobs can run at the same time. The environment variables of the original scripts (`RFDIR`, `NPTPNM`, `PLTNM`, `FTN11`, `SOF1`, `DBMEM`, `OCMEM`, ...) still work.
+
+### Plots
+
+A deck with `NASTRAN FILES=PLT2` and an `OUTPUT(PLOT)` or `OUTPUT(XYOUT)` packet writes a plot file. `nastran plot` turns it into SVG or PostScript:
+
+```sh
+nastran --plot plate.plt examples/plate.inp -o plate.out
+nastran plot plate.plt > plate.svg
+nastran plot -f ps plate.plt > plate.ps
+nastran --plot - examples/plate.inp -o plate.out | nastran plot > plate.svg
 ```
 
-To run the automated smoke test suite:
-```bash
-./scripts/smoke-test.sh dist/bin
+### Manual
+
+The NASTRAN User's Manual is part of the executable:
+
+```sh
+nastran doc                # sections
+nastran doc CQUAD4         # a bulk data card, control card or module
+nastran doc 3017           # a message number
+nastran doc -k flutter     # search
 ```
 
----
+The complete manuals are in this repository: [Programmer's Manual](NASTRAN%20Programmers%20Manual.pdf), [User's Manual](NASTRAN%20Users%20Manual%202.pdf). `inp/` holds NASA's 132 demonstration decks.
 
-## Licensing
+## How far to trust it
 
-NASTRAN-95 is distributed under the [NASA Open Source Agreement (NOSA) Version 1.3](NASA%20Open%20Source%20Agreement-NASTRAN%2095.doc).
+`tests/run_demos.py` runs all 132 demonstration problems and compares every printed number, more than 400,000, with the output NASA produced on a SUN in 1995. 122 problems match. The other 10 are listed with the reason in [tests/known_differences.json](tests/known_differences.json): round-off in values that are zero, output that depends on the machine, one iteration that finds a different set of repeated roots, and three problems (`d10021a`, `d10022a`, `d14011a`) whose 1995 output is wrong while this program agrees with the published solution.
+
+`tests/test_physics.py` compares results with closed-form solutions (rod, beam, column buckling, spring-mass chain, plate modes) and 60 random spring networks with an independent solver. `tests/test_cli.py` tests the command line. CI runs all three on the packaged archive for every platform above.
+
+This is still a program from 1995. Its elements and algorithms have the limits described in the manuals, stress recovery is in single precision, and `NASTRAN` cards that refer to a particular computer have no effect. The `TIME` card is read, but does not stop a job. Check important results independently.
+
+### Corrected defects
+
+Versions of the 1995 source, including release v1.0.0 of this repository, can give wrong answers without a message:
+
+- **Static displacements about 1 % wrong for some models.** The symmetric decomposition that is used by default (`SMC2RD` and its three variants) lost terms for some sparsity patterns. `DIAG 44` avoids it in older builds. NASA's own demonstration problem `d01011a` shows it.
+- XY plots in the print file were blank, scratch files were not recognised by name, and substructure prefixes were garbled on little-endian machines.
+- Restarts failed for dates after 1999.
+- File names longer than 72 characters were cut off, so that different scratch files could share one name.
+- Results changed in the last digits with the C library, which a few problems magnify.
+
+## Build
+
+You need gfortran, a C compiler and CMake 3.16 or later; on Windows, use the MSYS2 UCRT64 packages.
+
+```sh
+cmake -S . -B build
+cmake --build build -j
+ctest --test-dir build --output-on-failure     # needs Python 3.9 or later
+```
+
+Do not raise the optimisation level of the whole program: the old code aliases arguments and reads past declared array bounds, and does not survive `-O1`. The numerical kernels are compiled with `-O2`. `CMakeLists.txt` explains this and the other flags.
+
+| Directory | Contents |
+| :--- | :--- |
+| `mis/`, `mds/`, `bd/`, `bin/nastrn.f` | the solver: machine-independent and machine-dependent routines, block data, main program |
+| `cli/` | command line driver, plot converter and manual reader |
+| `rf/`, `um/` | rigid formats and User's Manual, embedded in the executable |
+| `inp/`, `alt/`, `demoout/` | demonstration problems, their include files and reference results |
+| `examples/`, `tests/` | small examples and the test suite |
+| `utility/` | original stand-alone utilities, not built |
+
+## Licence
+
+NASTRAN-95 is distributed under the [NASA Open Source Agreement 1.3](NASA%20Open%20Source%20Agreement-NASTRAN%2095.doc). `cli/mathf.c` contains code from the ARM optimized routines under the [MIT licence](cli/LICENSE-arm-optimized-routines.txt).
