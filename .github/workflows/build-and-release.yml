@@ -42,17 +42,18 @@ jobs:
           - { platform: windows-x86_64, runner: windows-latest, shell: "msys2 {0}" }
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
+      APT: sudo apt-get -y -o Acquire::Retries=5 -o Acquire::http::Timeout=20
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain (Linux)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          $APT update
           if [ -n "${{ matrix.cross }}" ]; then
-            sudo apt-get install -y gcc-${{ matrix.cross }} gfortran-${{ matrix.cross }}
+            $APT install gcc-${{ matrix.cross }} gfortran-${{ matrix.cross }}
           else
-            sudo apt-get install -y gfortran
+            $APT install gfortran
           fi
 
       - name: Toolchain (macOS)
@@ -171,7 +172,9 @@ jobs:
 
       - name: Emulator
         if: matrix.on == 'qemu'
-        run: sudo apt-get update && sudo apt-get install -y qemu-user-static
+        run: |
+          APT="sudo apt-get -y -o Acquire::Retries=5 -o Acquire::http::Timeout=20"
+          $APT update && $APT install qemu-user-static
 
       - name: Unpack and run the example
         run: |
