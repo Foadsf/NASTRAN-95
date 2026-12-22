@@ -31,7 +31,8 @@ jobs:
         include:
           - { platform: linux-x86_64,   runner: ubuntu-22.04 }
           - { platform: linux-arm64,    runner: ubuntu-22.04-arm }
-          - { platform: linux-i686,     runner: ubuntu-24.04, cross: i686-linux-gnu,        cpu: i686, flags: "-msse2 -mfpmath=sse" }
+          # Not on 24.04: fmod is missing in the static libm of its glibc (BZ 31488).
+          - { platform: linux-i686,     runner: ubuntu-22.04, cross: i686-linux-gnu,        cpu: i686, flags: "-msse2 -mfpmath=sse" }
           - { platform: linux-armv7,    runner: ubuntu-24.04, cross: arm-linux-gnueabihf,   cpu: armv7l }
           - { platform: linux-riscv64,  runner: ubuntu-24.04, cross: riscv64-linux-gnu,     cpu: riscv64 }
           - { platform: linux-ppc64le,  runner: ubuntu-24.04, cross: powerpc64le-linux-gnu, cpu: ppc64le }
