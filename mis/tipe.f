@@ -12,6 +12,8 @@ C           =  0 TO TYPE A LINE.
 C
       INTEGER         XYD,CHR(1),OPT,PLOTER,CHAR,C(80),BLANK,LSTCHR,
      1                CHARX,D
+      CHARACTER*4     KHRX
+      EQUIVALENCE     (CHARX,KHRX)
       REAL            XY(2,2)
       COMMON /PLTDAT/ MODEL,PLOTER,SKPPLT(18),SKPA(3),CNTCHR(2)
       COMMON /CHAR94/ CHAR(60)
@@ -44,6 +46,11 @@ C
   106 NC = 0
       DO 120 L = L1,L2
       CHARX = CHR(L)
+C
+C     THE PLOTTER HAS NO LOWER CASE LETTERS
+C
+      IF (KHRX(1:1).GE.'a' .AND. KHRX(1:1).LE.'z')
+     1    KHRX(1:1) = ACHAR(IACHAR(KHRX(1:1))-32)
       DO 110 I = 1,LSTCHR
       IF (CHARX .EQ. CHAR(I)) GO TO 111
   110 CONTINUE
