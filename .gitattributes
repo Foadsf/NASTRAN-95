@@ -1,0 +1,26 @@
+# The original sources, decks and reference outputs are stored with the line
+# endings they came with. Never convert them.
+bd/**      -text whitespace=cr-at-eol
+bin/**     -text whitespace=cr-at-eol
+mds/**     -text whitespace=cr-at-eol
+mis/**     -text whitespace=cr-at-eol
+utility/** -text whitespace=cr-at-eol
+alt/**     -text
+inp/**     -text
+demoout/** -text
+
+# These are embedded in the executable; the same bytes on every platform.
+rf/**      text eol=lf
+um/**      text eol=lf
+
+*.c        text eol=lf
+*.h        text eol=lf
+*.py       text eol=lf
+*.sh       text eol=lf
+*.json     text eol=lf
+*.yml      text eol=lf
+*.md       text eol=lf
+CMakeLists.txt text eol=lf
+*.bat      text eol=crlf
+*.pdf      binary
+*.doc      binary

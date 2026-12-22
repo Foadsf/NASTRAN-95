@@ -1,98 +1,122 @@
-cmake_minimum_required(VERSION 3.10)
-project(Nastran95_Project Fortran C)
+cmake_minimum_required(VERSION 3.16)
 
-# Set the default Fortran compiler
-set(CMAKE_Fortran_COMPILER gfortran CACHE STRING "Fortran compiler")
+project(NASTRAN95 VERSION 2.0.0 LANGUAGES C ASM Fortran
+        DESCRIPTION "NASA NASTRAN 1995 finite element solver as a single portable executable")
 
-# Set the Fortran compilation flags depending on the compiler
-if (CMAKE_Fortran_COMPILER_ID MATCHES "GNU")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} -O3 -w -fallow-invalid-boz -fallow-argument-mismatch -fdec")
-elseif (CMAKE_Fortran_COMPILER_ID MATCHES "Intel")
-  set(CMAKE_Fortran_FLAGS "${CMAKE_Fortran_FLAGS} /Qipo /O3 /MP /integer-size=64 /Qdiag-disable:10448 /Qdiag-disable:warn")
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+option(NASTRAN_STATIC "Link the compiler runtimes (and, except on macOS, libc) statically" ON)
+set(NASTRAN_FOPT "-O0" CACHE STRING "Optimisation flags for the 1970s-1990s Fortran sources")
+set(NASTRAN_KERNEL_FOPT "-O2" CACHE STRING "Optimisation flags for the numerical kernels")
+
+if(NOT CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
+  message(FATAL_ERROR "The sources rely on gfortran semantics; found ${CMAKE_Fortran_COMPILER_ID}. "
+                      "Configure with -DCMAKE_Fortran_COMPILER=gfortran.")
 endif()
 
-function(efile out_var)
-  set(options)
-  set(oneValueArgs GLOB)
-  set(multiValueArgs EXCLUDE)
-  cmake_parse_arguments(EFILE "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
+# ---------------------------------------------------------------------------
+# Fortran dialect.
+#   -fno-automatic   local variables keep their value between calls; hundreds of
+#                    routines rely on it without a SAVE statement.
+#   -fno-strict-aliasing, -fwrapv, -fno-aggressive-loop-optimizations
+#                    "open core" is one COMMON block addressed as integer, real
+#                    and double through arrays declared with length 1.
+#   -ffp-contract=off   identical arithmetic on x86 and ARM/POWER/RISC-V.
+#   -fno-sign-zero   print a rounded-to-zero negative number as 0.0, not -0.0,
+#                    as FORTRAN 77 did.
+# Do not add -std=legacy: with it gfortran ends an A-format input field at a
+# comma, which breaks the parsing of the rigid formats (USER FATAL 8020).
+# ---------------------------------------------------------------------------
+set(CMAKE_Fortran_FLAGS_RELEASE "")
+# "/*" is an ordinary pair of characters here, not the start of a C comment.
+set(CMAKE_Fortran_PREPROCESS OFF)
+add_library(fortran_dialect INTERFACE)
+separate_arguments(FOPT_LIST NATIVE_COMMAND "${NASTRAN_FOPT}")
+target_compile_options(fortran_dialect INTERFACE
+  $<$<COMPILE_LANGUAGE:Fortran>:${FOPT_LIST};-w;-fallow-invalid-boz;-fallow-argument-mismatch;-fdec;-fno-automatic;-fno-strict-aliasing;-fwrapv;-fno-aggressive-loop-optimizations;-ffp-contract=off;-fno-sign-zero;-fno-backtrace;-ffpe-summary=none>)
 
-  # Use file(GLOB ...) to collect all files matching the provided patterns
-  file(GLOB_RECURSE temp_files CONFIGURE_DEPENDS ${EFILE_GLOB})
+file(GLOB MIS CONFIGURE_DEPENDS mis/*.f)
+file(GLOB MDS CONFIGURE_DEPENDS mds/*.f)
+file(GLOB BD CONFIGURE_DEPENDS bd/*.f)
+# Stand-alone main programs kept for reference.
+list(FILTER MDS EXCLUDE REGEX "/(chkfil|nastrn)\\.f$")
 
-  # Apply exclusions
-  foreach(exclude_pattern ${EFILE_EXCLUDE})
-    # Filtering out files from the list that match the exclude patterns
-    list(FILTER temp_files EXCLUDE REGEX "${exclude_pattern}")
-  endforeach()
+# An archive, so that unfinished routines nobody calls (shtrmd.f refers to
+# element routines that were never written) are not pulled into the link.
+# The solver as a whole is only correct at -O0: it aliases arguments, reads past
+# the end of declared arrays and overlays types in ways an optimiser may break.
+# Nearly all the time of a large job is spent in a few self-contained loops, so
+# those are optimised. Contraction and fast-math stay off: the results are the
+# same to the last bit (tests/run_demos.py compares them all).
+file(GLOB KERNELS mis/fbs[1-4].f mis/fbs21.f mis/fbsi[1-4].f mis/gmmat[ds].f
+  mis/mma[1-4]??.f mis/mmar[cm][1-4].f mis/smccc[ds].f mis/smccr[ds].f)
+set_source_files_properties(${KERNELS} PROPERTIES COMPILE_OPTIONS "${NASTRAN_KERNEL_FOPT}")
 
-  # Set the results to the output variable
-  set(${out_var} "${temp_files}" PARENT_SCOPE)
-endfunction()
+add_library(nas STATIC ${MIS} ${MDS})
+target_include_directories(nas PRIVATE mis mds)
+target_link_libraries(nas PUBLIC fortran_dialect)
 
+# BLOCK DATA units are never referenced by name: link them as objects.
+add_library(nasbd OBJECT ${BD})
+target_link_libraries(nasbd PRIVATE fortran_dialect)
 
-# Collect source files
-efile(BD_SOURCES GLOB "bd/*.f" EXCLUDE "bd/semdbd.f")
-efile(MIS_SOURCES GLOB "mis/*.f")
-
-foreach(SRC_FILE ${MIS_SOURCES})
-  set_source_files_properties(${SRC_FILE} PROPERTIES Fortran_PREPROCESS OFF)
+# ---------------------------------------------------------------------------
+# Rigid formats and User's Manual, compiled into the executable.
+# ---------------------------------------------------------------------------
+file(GLOB DATA_FILES CONFIGURE_DEPENDS rf/* um/*.TXT)
+set(EMBED_ASM "/* generated by CMake */\n#ifdef __APPLE__\n#define SYM(x) _##x\n.const\n#elif defined(_WIN32)\n#define SYM(x) x\n.section .rdata,\"dr\"\n#else\n#define SYM(x) x\n.section .rodata\n#endif\n")
+set(EMBED_DECL "")
+set(EMBED_TABLE "")
+set(N 0)
+foreach(FILE ${DATA_FILES})
+  get_filename_component(NAME ${FILE} NAME)
+  get_filename_component(DIR ${FILE} DIRECTORY)
+  get_filename_component(DIR ${DIR} NAME)
+  string(APPEND EMBED_ASM ".globl SYM(nas_f${N})\n.globl SYM(nas_e${N})\nSYM(nas_f${N}):\n.incbin \"${FILE}\"\nSYM(nas_e${N}):\n.byte 0\n")
+  string(APPEND EMBED_DECL "extern const unsigned char nas_f${N}[], nas_e${N}[];\n")
+  string(APPEND EMBED_TABLE "    {\"${DIR}/${NAME}\", nas_f${N}, nas_e${N}},\n")
+  math(EXPR N "${N}+1")
 endforeach()
+string(APPEND EMBED_ASM "#if defined(__linux__) && defined(__ELF__)\n.section .note.GNU-stack,\"\",%progbits\n#endif\n")
+file(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/embed.S CONTENT "${EMBED_ASM}")
+file(GENERATE OUTPUT ${PROJECT_BINARY_DIR}/embed_table.c CONTENT
+  "/* generated by CMake */\n#include \"cli.h\"\n${EMBED_DECL}const struct embedded nas_embedded[] = {\n${EMBED_TABLE}};\nconst size_t nas_embedded_count = ${N};\n")
+set_source_files_properties(${PROJECT_BINARY_DIR}/embed.S PROPERTIES GENERATED ON OBJECT_DEPENDS "${DATA_FILES}")
 
-efile(MDS_SOURCES GLOB "mds/*.f" EXCLUDE "mds/chkfil.f")
-
-# Create object libraries
-add_library(nasmis_obj OBJECT ${MIS_SOURCES})
-add_library(nasmds_obj OBJECT ${MDS_SOURCES})
-add_library(nasbd_obj OBJECT ${BD_SOURCES})
-
-# Combine object libraries into a single library
-add_library(nas $<TARGET_OBJECTS:nasmis_obj>
-                $<TARGET_OBJECTS:nasmds_obj>
-                $<TARGET_OBJECTS:nasbd_obj>)
-
-# Create executables
-add_executable(nastran "bin/nastrn.f" "bin/nsputenv.c" $<TARGET_OBJECTS:nasbd_obj>)
+add_executable(nastran bin/nastrn.f cli/cli.c cli/doc.c cli/plot.c
+  ${PROJECT_BINARY_DIR}/embed.S ${PROJECT_BINARY_DIR}/embed_table.c $<TARGET_OBJECTS:nasbd>)
+target_include_directories(nastran PRIVATE bin cli)
 target_link_libraries(nastran PRIVATE nas)
-set_target_properties(nastran PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
-  Fortran_FLAGS "${FORTRAN_FLAGS}"
-)
+set_target_properties(nastran PROPERTIES LINKER_LANGUAGE Fortran C_STANDARD 11)
+string(TOLOWER "${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}" PLATFORM)
+string(REPLACE "darwin" "macos" PLATFORM "${PLATFORM}")
+string(REPLACE "amd64" "x86_64" PLATFORM "${PLATFORM}")
+set(NASTRAN_PLATFORM "${PLATFORM}" CACHE STRING "Platform name shown by --version")
+target_compile_definitions(nastran PRIVATE
+  $<$<COMPILE_LANGUAGE:C>:NASTRAN_VERSION="${PROJECT_VERSION}">
+  $<$<COMPILE_LANGUAGE:C>:NASTRAN_PLATFORM="${NASTRAN_PLATFORM}">)
+target_compile_options(nastran PRIVATE $<$<COMPILE_LANGUAGE:C>:-Wall;-Wextra>)
+if(WIN32)
+  # UTF-8 code page (file names in any script) and long paths.
+  enable_language(RC)
+  target_sources(nastran PRIVATE cli/nastran.rc)
+endif()
 
-add_executable(nasthelp "um/nasthelp.f")
-set_target_properties(nasthelp PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
-  Fortran_FLAGS "${FORTRAN_FLAGS}"
-)
+if(NASTRAN_STATIC)
+  if(APPLE)  # Apple does not support static executables; libSystem is always there.
+    target_link_options(nastran PRIVATE -static-libgfortran -static-libgcc -static-libquadmath)
+  else()
+    target_link_options(nastran PRIVATE -static)
+  endif()
+endif()
 
-add_executable(nastplot "utility/nastplot.f")
-set_target_properties(nastplot PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
-  Fortran_FLAGS "${FORTRAN_FLAGS}"
-)
+install(TARGETS nastran RUNTIME DESTINATION bin)
 
-add_executable(ff "utility/ff.f")
-target_link_libraries(ff PRIVATE nas)
-set_target_properties(ff PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
-  Fortran_FLAGS "${FORTRAN_FLAGS}"
-)
-
-add_executable(chkfil "mds/chkfil.f")
-set_target_properties(chkfil PROPERTIES
-  RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin
-  Fortran_FLAGS "${FORTRAN_FLAGS}"
-)
-
-# Add custom commands for NASINFO and documentation files
-add_custom_command(OUTPUT NASINFO
-                   COMMAND ${CMAKE_COMMAND} -E create_symlink rf/NASINFO NASINFO
-                   COMMENT "Creating symlink for NASINFO")
-
-file(GLOB DOCTXT um/*.TXT)
-foreach(FILE ${DOCTXT})
-  get_filename_component(FILENAME ${FILE} NAME)
-  add_custom_command(OUTPUT bin/${FILENAME}
-                     COMMAND ${CMAKE_COMMAND} -E create_symlink ${FILE} bin/${FILENAME}
-                     COMMENT "Creating symlink for ${FILENAME}")
-endforeach()
+enable_testing()
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME demos COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/run_demos.py $<TARGET_FILE:nastran>)
+  add_test(NAME cli COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/test_cli.py $<TARGET_FILE:nastran>)
+  add_test(NAME physics COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tests/test_physics.py $<TARGET_FILE:nastran>)
+endif()

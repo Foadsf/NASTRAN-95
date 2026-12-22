@@ -4,7 +4,9 @@
 *.i
 *.ilk
 
-build/
+build*/
+dist/
+__pycache__/
 
 ### Ninja ###
 .ninja_deps
