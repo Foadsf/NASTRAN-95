@@ -1,0 +1,13 @@
+{
+  "d01002a": {"lines": 0, "values": 16, "reason": "The TIMETEST page prints measured operation times of the host computer."},
+  "d01012a": {"lines": 0, "values": 8, "reason": "Displacements that are zero by symmetry print as round-off near 1e-10."},
+  "d01151a": {"lines": 0, "values": 3, "reason": "One stress is the small difference of large single-precision terms: 0.0681 on SUN, 0.0669 here."},
+  "d03031a": {"lines": 60, "values": 120, "reason": "Inverse power iteration on a plate with repeated roots. Which roots are found before the search ends depends on round-off; every root that is found is right."},
+  "d10011a": {"lines": 0, "values": 16, "reason": "Phase angles of amplitudes that are zero (1e-19)."},
+  "d10021a": {"lines": 0, "values": 200, "reason": "The 1995 output is wrong: its flutter modes are garbled. This program gives a flutter speed of 5990 in/s; the published theory quoted in inp/d10021a.txt gives 5980."},
+  "d10022a": {"lines": 0, "values": 200, "reason": "Same flutter problem as d10021a, restarted."},
+  "d14011a": {"lines": 0, "values": 600, "reason": "The 1995 output is wrong: it swaps segments of a cyclically symmetric model. This program is symmetric and gives 1.365 and 1.430, as in the table of results in inp/d14011a.txt."},
+  "t01231a": {"lines": 0, "values": 8, "reason": "Integers printed through a real format. SUN flushed them to zero as denormal numbers."},
+  "t01241a": {"lines": 0, "values": 3, "reason": "A parameter is stored as two integers and printed as one double, so the text depends on byte order."},
+  "t08031a": {"lines": 0, "values": 4, "reason": "Single-precision round-off, 0.28 percent in two values."}
+}
