@@ -8,7 +8,7 @@
   "d10021a": {"lines": 0, "values": 200, "reason": "The 1995 output is wrong: its flutter modes are garbled. This program gives a flutter speed of 5990 in/s; the published theory quoted in inp/d10021a.txt gives 5980."},
   "d10022a": {"lines": 0, "values": 200, "reason": "Same flutter problem as d10021a, restarted."},
   "d14011a": {"lines": 0, "values": 600, "reason": "The 1995 output is wrong: it swaps segments of a cyclically symmetric model. This program is symmetric and gives 1.365 and 1.430, as in the table of results in inp/d14011a.txt."},
-  "d15011a": {"platforms": ["linux-i686", "macos-x86_64", "macos-arm64"], "lines": 2, "values": 4, "reason": "Round-off changes one or two trial shifts that the eigenvalue search prints. The eigenvalues are the same."},
+  "d15011a": {"platforms": ["linux-i686", "macos-x86_64"], "lines": 2, "values": 4, "reason": "Round-off changes one or two trial shifts that the eigenvalue search prints. The eigenvalues are the same."},
   "t01231a": {"lines": 0, "values": 8, "reason": "Integers printed through a real format. SUN flushed them to zero as denormal numbers."},
   "t01241a": {"lines": 0, "values": 3, "reason": "A parameter is stored as two integers and printed as one double, so the text depends on byte order."},
   "t08031a": {"platforms": ["linux-i686"], "lines": 0, "values": 8, "reason": "The C library and compiler runtime for 32-bit x86 compute with 80-bit x87 registers, which changes the last digit of a few intermediate values. Stresses that are small differences of large terms change by 0.4 percent."}
