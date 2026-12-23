@@ -114,10 +114,11 @@ jobs:
           path: assets/*
           if-no-files-found: error
 
-  # Machines with macOS are scarce, and a job may wait for hours. So each
-  # processor type needs one job only, which builds and tests its half.
+  # Machines with macOS are scarce: GitHub cancels a job that finds none in
+  # time. So a single job builds and tests, and there are several of them for
+  # each processor type. One is enough, but none may fail.
   macos:
-    name: macos-${{ matrix.cpu }}
+    name: macos-${{ matrix.cpu }} on ${{ matrix.runner }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
@@ -125,7 +126,10 @@ jobs:
       matrix:
         include:
           - { cpu: arm64,  runner: macos-15 }
+          - { cpu: arm64,  runner: macos-26 }
+          - { cpu: arm64,  runner: macos-latest }
           - { cpu: x86_64, runner: macos-15-intel }
+          - { cpu: x86_64, runner: macos-26-intel }
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0"
     steps:
@@ -152,26 +156,31 @@ jobs:
         run: python3 tests/run_demos.py build/nastran -j 4
       - uses: actions/upload-artifact@v4
         with:
-          name: slice-macos-${{ matrix.cpu }}
+          name: slice-${{ matrix.runner }}-${{ matrix.cpu }}
           path: slice/*
           if-no-files-found: error
 
   # One file for both kinds of Mac, made of the two tested ones.
   macos-universal:
     needs: macos
+    if: ${{ !cancelled() && needs.macos.result != 'failure' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: slice-macos-*
-          merge-multiple: true
+          pattern: slice-*
+          path: slices
       - name: Merge
         run: |
           VERSION=$(sed -n 's/^project(NASTRAN95 VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           NAME=nastran95-v$VERSION-macos-universal
           mkdir -p "stage/$NAME" assets
           LIPO=$(ls /usr/bin/llvm-lipo* | sort -V | tail -1)
+          for cpu in arm64 x86_64; do  # from the oldest system that built one
+            ls slices/*/nastran-$cpu
+            cp "$(ls slices/*/nastran-$cpu | head -1)" .
+          done
           "$LIPO" -create nastran-arm64 nastran-x86_64 -output "stage/$NAME/nastran"
           for cpu in arm64 x86_64; do
             "$LIPO" "stage/$NAME/nastran" -thin $cpu -output thin && cmp thin nastran-$cpu
@@ -270,7 +279,9 @@ jobs:
   release:
     name: publish release
     needs: [build, test, macos-universal]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: >-
+      ${{ !cancelled() && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success'
+      && needs.test.result == 'success' && needs.macos-universal.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
