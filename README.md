@@ -15,7 +15,7 @@ Get the archive for your system from [Releases](https://github.com/Foadsf/NASTRA
 | System | Archive | Tested in CI on |
 | :--- | :--- | :--- |
 | Windows 10/11, x86-64 | `windows-x86_64.zip` | Windows Server 2022 and later, Windows 11 on ARM (emulated) |
-| macOS, Apple silicon and Intel | `macos-universal.tar.gz` | macOS 15 on both |
+| macOS, Apple silicon and Intel | `macos-universal.tar.gz` | macOS 26 on Apple silicon, macOS 15 on Intel |
 | Linux, x86-64 | `linux-x86_64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10, CentOS 7 |
 | Linux, ARM 64-bit | `linux-arm64.tar.gz` | Ubuntu 24.04, Alpine, Debian 10 |
 | Linux, x86 32-bit (SSE2) | `linux-i686.tar.gz` | Ubuntu 24.04 |
@@ -89,7 +89,7 @@ The complete manuals are in this repository: [Programmer's Manual](NASTRAN%20Pro
 
 `tests/run_demos.py` runs all 132 demonstration problems and compares every printed number, more than 400,000, with the output NASA produced on a SUN in 1995. 122 problems match. The other 10 are listed with the reason in [tests/known_differences.json](tests/known_differences.json): round-off in values that are zero, output that depends on the machine, one iteration that finds a different set of repeated roots, and three problems (`d10021a`, `d10022a`, `d14011a`) whose 1995 output is wrong while this program agrees with the published solution.
 
-`tests/test_physics.py` compares results with closed-form solutions (rod, beam, column buckling, spring-mass chain, plate modes) and 60 random spring networks with an independent solver. `tests/test_cli.py` tests the command line. CI runs all three on the packaged archive for every platform above.
+`tests/test_physics.py` compares results with closed-form solutions (rod, beam, column buckling, spring-mass chain, plate modes) and 60 random spring networks with an independent solver. `tests/test_cli.py` tests the command line. CI runs all three on the packaged archive for every platform above, and for macOS on the Apple silicon and Intel halves before they are joined into one file.
 
 This is still a program from 1995. Its elements and algorithms have the limits described in the manuals, stress recovery is in single precision, and `NASTRAN` cards that refer to a particular computer have no effect. Two of its limits often surprise: the `TIME` card is the CPU time after which a job stops, in minutes, and printing ends the job after 20,000 lines unless the case control deck has a `MAXLINES` card. Check important results independently.
 
