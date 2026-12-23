@@ -1,5 +1,5 @@
       SUBROUTINE DSOPFF ( DSNAME, IUNIT, ISTATUS )                              
-      CHARACTER*72      DSNAME                                                  
+      CHARACTER*(*)     DSNAME                                                  
       COMMON / SYSTEM / SYSBUF, IWR                                             
       COMMON / MACHIN / MAC(3), LQRO
       INCLUDE          'DSIOF.COM'                                              

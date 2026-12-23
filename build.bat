@@ -1,11 +1,7 @@
-RMDIR /S /Q build
-MKDIR build
-CD build
-SET "PATH=C:\Windows\System32\;C:\Program Files\CMake\bin;"
-CALL "C:\Program Files (x86)\Intel\oneAPI\setvars.bat"
-@REM cmake -G "NMake Makefiles" .. -DCMAKE_Fortran_COMPILER=ifort
-cmake -G "Ninja" .. -DCMAKE_Fortran_COMPILER=ifort
-cmake --build .
-@REM ctest --parallel
-CD ..
-
+@echo off
+rem Build build\nastran.exe. Run from an MSYS2 UCRT64 installation in PATH, e.g.
+rem   set PATH=C:\msys64\ucrt64\bin;%PATH%
+cd /d "%~dp0"
+cmake -S . -B build -G Ninja %* || exit /b 1
+cmake --build build || exit /b 1
+build\nastran.exe --version

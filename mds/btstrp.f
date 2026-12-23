@@ -17,7 +17,7 @@ C
      3                SPERLK ,QP     ,M1(110) ,M2(110)   ,MCONST(220),   
      4                HIGHPW        
       REAL            XX     ,YY        
-      COMMON /MACHIN/ MACHX  ,IHALF  ,JHALF  ,LQRO      
+      COMMON /MACHIN/ MACHX  ,IHALF  ,JHALF  ,LQRO,MCHBCD
       COMMON /CHMACH/ MCHNAM, MACHOS
       COMMON /SEM   / A      ,MASK2  ,MASK3  ,LNKNOS(15)        
       COMMON /LHPWX / LOWPW  ,HIGHPW ,NWPIC  ,NUDFLW    ,MXFL       ,   
@@ -37,6 +37,7 @@ C
       DATA IMNTH, IYR1, IYR2 /4HAPR., 3H 19, 2H95 /
 C
       DATA    XX    , YY    / 1.2E-38, 0.3E-38       /        
+      DATA    MUNIX / 4HUNIX /
       DATA    MVAX  , ABCD  , KA   /  1H1,   4HABCD  ,4HA           /   
 C        
 C     MACH   = MACHX = HOST MACHINE        
@@ -176,6 +177,13 @@ C     +++++++++++++++++++++++++++++++
   100 MACH = 7
       MCHNAM = COMPUT(MACH)
       MACHOS = COMPOS(MACH)
+C     MACHINE 7 STANDS FOR ANY 32-BIT-WORD, BYTE-ADDRESSED, IEEE UNIX-LIKE
+C     HOST.  DO NOT CLAIM TO BE A SUN IN THE PRINTED OUTPUT.
+      MCHNAM = 'PORTABLE'
+C     THE SAME AS A BCD WORD FOR THE ROUTINES THAT STILL PRINT IT FROM
+C     /MACHIN/.  IT WAS NEVER SET, AND PRINTED AS BINARY ZEROS.
+      MCHBCD = MUNIX
+      MACHOS = '64-BIT'
       SYSBUF = MCONST(MACH)        
       IBMCDC = 1        
       IF (MACH.EQ.2 .OR. MACH.EQ.4) IBMCDC = 0        
